@@ -1,0 +1,4 @@
+id;tipo;data;cliente;valor bruto;CBS;IBS;Imposto Seletivo;PIS;COFINS;ICMS;ISS;IPI;split retido
+V1;venda;2026-12-20;Padaria Sol;1000,00;9,00;1,00;0;0;0;0;0;0;10,00
+V2;venda;2026-12-21;Mercado Lua;2000,00;18,00;2,00;0;0;0;120,00;0;0;20,00
+C1;compra;2026-12-19;Fornecedor Sul;1200,00;10,80;1,20;0;0;0;72,00;0;0;0
