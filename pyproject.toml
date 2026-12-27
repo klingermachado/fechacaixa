@@ -1,0 +1,15 @@
+[build-system]
+requires=["setuptools>=68"]
+build-backend="setuptools.build_meta"
+[project]
+name="fechacaixa"
+version="0.1.0"
+description="Local-first Pix, card and bank payment reconciliation for Brazilian SMBs"
+readme="README.md"
+requires-python=">=3.10"
+license={text="MIT"}
+authors=[{name="Klinger Machado Henrique"}]
+[project.scripts]
+fechacaixa="fechacaixa.cli:main"
+[tool.setuptools.packages.find]
+include=["fechacaixa*"]
