@@ -1,16 +1,20 @@
 # Copyright (c) 2026 Klinger Machado Henrique. Licença MIT.
 
 import re
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
 from .leitura import CENTAVO, TRIBUTOS, ZERO
 
 FONTE = "LC 214/2025, Anexos I, VII, VIII e XV"
-CONFERIDO_EM = "2026-12-27"
+CONFERIDO_EM = date(2026, 12, 27)
+VALIDADE_DIAS = 180
 
-# Alíquotas do ano de teste (LC 214/2025, art. 348).
-CBS_2026 = Decimal("0.9")
-IBS_2026 = Decimal("0.1")
+# 2026: LC 214/2025, ano de teste. 2027: Resolução do Senado 61/2026, já com a redução de 0,1 ponto.
+ALIQUOTAS = {
+    2026: (Decimal("0.9"), Decimal("0.1")),
+    2027: (Decimal("10.4"), Decimal("0.1")),
+}
 
 CCLASSTRIB = {
     "000001": ("Tributação integral", 0),
@@ -118,7 +122,7 @@ def classificar(ncm="", cclasstrib=""):
     return _por_ncm(ncm)
 
 
-def calcular(valor, reducao, cbs=CBS_2026, ibs=IBS_2026):
+def calcular(valor, reducao, cbs, ibs):
     fator = (100 - reducao) / Decimal(100)
 
     def imposto(aliquota):
@@ -127,12 +131,27 @@ def calcular(valor, reducao, cbs=CBS_2026, ibs=IBS_2026):
     return {"cbs": imposto(cbs), "ibs": imposto(ibs), "aliquota": (cbs + ibs) * fator}
 
 
-def analisar_produtos(produtos, cbs=CBS_2026, ibs=IBS_2026):
+def escolher_aliquotas(datas, cbs=None, ibs=None, hoje=None):
+    avisos = []
+    anos = sorted({d.year for d in datas}) or [(hoje or date.today()).year]
+    ano = anos[-1]
+    padrao = ALIQUOTAS.get(ano, (None, None))
+    cbs, ibs = padrao[0] if cbs is None else cbs, padrao[1] if ibs is None else ibs
+    if cbs is None or ibs is None:
+        avisos.append(f"não há alíquota cadastrada para {ano}; informe --cbs e --ibs")
+    if len(anos) > 1:
+        avisos.append(f"há vendas de anos diferentes; os produtos usam as alíquotas de {ano}")
+    if ((hoje or date.today()) - CONFERIDO_EM).days > VALIDADE_DIAS:
+        avisos.append(f"tabela fiscal conferida em {CONFERIDO_EM:%d/%m/%Y}; confirme se a lei mudou")
+    return {"ano": ano, "cbs": cbs, "ibs": ibs, "tabela_conferida_em": CONFERIDO_EM}, avisos
+
+
+def analisar_produtos(produtos, cbs, ibs):
     saida = []
     for produto in produtos:
         regra = classificar(produto["ncm"], produto["cclasstrib"])
         imposto = {"cbs": None, "ibs": None, "aliquota": None}
-        if regra["reducao"] is not None:
+        if regra["reducao"] is not None and cbs is not None and ibs is not None:
             imposto = calcular(produto["valor"], regra["reducao"], cbs, ibs)
         saida.append({**produto, **regra, **imposto})
     return saida

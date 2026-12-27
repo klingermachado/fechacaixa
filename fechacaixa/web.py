@@ -39,7 +39,7 @@ PAGINA = """<!doctype html>
 <h1>FechaCaixa</h1><p>Os arquivos são processados neste computador e não são gravados.</p>
 <form method="post" action="/" enctype="multipart/form-data">
 <label>Vendas<small>CSV do ERP ou planilha</small><input type="file" name="vendas" accept=".csv" required></label>
-<label>Pagamentos<small>CSV do banco ou da maquininha</small><input type="file" name="pagamentos" accept=".csv" required></label>
+<label>Pagamentos<small>CSV ou OFX do banco, ou CSV da maquininha</small><input type="file" name="pagamentos" accept=".csv,.ofx" required></label>
 <label>Impostos<small>Opcional</small><input type="file" name="impostos" accept=".csv"></label>
 <label>Produtos<small>Opcional, com NCM</small><input type="file" name="produtos" accept=".csv"></label>
 <button>Fechar o caixa</button></form>
@@ -96,9 +96,10 @@ def montar_resultado(r):
     )
     partes = [f"<h2>Resumo</h2><dl>{blocos}</dl>"]
 
-    avisos = [(a, x.linha, x.motivo) for a, xs in r["linhas_rejeitadas"].items() for x in xs]
+    avisos = [(a, x.linha, x.motivo) for origem in ("linhas_rejeitadas", "avisos")
+              for a, xs in r[origem].items() for x in xs]
     avisos += [(lado, "", f"id repetido: {i}") for lado, ids in r["ids_repetidos"].items() for i in ids]
-    partes.append(_tabela("Problemas nos arquivos", ("Arquivo", "Linha", "Motivo"), avisos))
+    partes.append(_tabela("Atenção nos arquivos", ("Arquivo", "Linha", "Motivo"), avisos))
 
     ordem = {"divergente": 0, "revisar": 1, "conciliado": 2}
     partes.append(_tabela(
@@ -116,7 +117,7 @@ def montar_resultado(r):
     fora = r["estornos_e_saidas"]
     partes.append(_tabela("Vendas em aberto", colunas, lancamentos(r["vendas_em_aberto"])))
     partes.append(_tabela("Pagamentos sem identificação", colunas, lancamentos(r["pagamentos_sem_identificacao"])))
-    partes.append(_tabela("Estornos e saídas, fora da conciliação", colunas,
+    partes.append(_tabela("Estornos e saídas sem referência", colunas,
                           lancamentos(fora["vendas"] + fora["pagamentos"])))
 
     if "impostos" in r:
@@ -134,6 +135,10 @@ def montar_resultado(r):
             [(p["produto"], p["ncm"], p["categoria"], "?" if p["reducao"] is None else f"{p['reducao']}%",
               reais(p["cbs"]), reais(p["ibs"]), _marca(p["confianca"]), p["observacao"]) for p in r["produtos"]],
         ))
+        a = r["aliquotas"]
+        if a["cbs"] is not None and a["ibs"] is not None:
+            partes.append(f"<p>Alíquotas de {a['ano']}: CBS {percentual(a['cbs'])} e IBS {percentual(a['ibs'])}. "
+                          f"Tabela conferida em {a['tabela_conferida_em']:%d/%m/%Y}.</p>")
     return "".join(partes)
 
 
