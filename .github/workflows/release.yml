@@ -47,7 +47,9 @@ jobs:
         working-directory: dist
       - name: Publicar release
         run: |
-          if [ -f "docs/releases/$TAG.md" ]; then
+          if gh release view "$TAG" --repo "$REPO" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --repo "$REPO" --clobber
+          elif [ -f "docs/releases/$TAG.md" ]; then
             gh release create "$TAG" dist/* --repo "$REPO" --title "FechaCaixa $TAG" --notes-file "docs/releases/$TAG.md"
           else
             gh release create "$TAG" dist/* --repo "$REPO" --title "FechaCaixa $TAG" --generate-notes
