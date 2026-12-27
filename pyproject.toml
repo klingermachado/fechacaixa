@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fechacaixa"
-version = "0.2.0"
+version = "0.2.1"
 description = "Conciliação local de vendas com Pix, cartão, boleto e extrato bancário"
 readme = "README.md"
 requires-python = ">=3.10"
