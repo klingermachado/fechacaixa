@@ -1,0 +1,8 @@
+id;data;pagador;valor;forma;referencia
+P1;18/12/2026;PADARIA SOL LTDA;1.250,00;Pix;TX2001
+P2;19/12/2026;Mercado Lua;480,00;Pix;
+P3;21/12/2026;CIELO;679,00;Cartão;
+P4;18/12/2026;José Silva;90,00;Pix;
+P5;21/12/2026;Hotel Mirante;1.800,00;Boleto;BOL2007
+P6;21/12/2026;Restaurante Serra;640,00;Pix;TX2008
+P7;22/12/2026;Pagador Desconhecido;77,00;Pix;

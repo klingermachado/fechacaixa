@@ -1,0 +1,10 @@
+id;data;cliente;valor;forma;referencia
+2001;18/12/2026;Padaria Sol;1.250,00;Pix;TX2001
+2002;18/12/2026;Mercado Lua;480,00;Pix;
+2003;18/12/2026;Bistrô Central;320,00;Cartão;
+2004;19/12/2026;Empório Vila Nova;215,00;Cartão;
+2005;20/12/2026;Café Aurora;165,00;Cartão;
+2006;18/12/2026;João Silva;90,00;Pix;
+2007;19/12/2026;Hotel Mirante;2.000,00;Boleto;BOL2007
+2008;21/12/2026;Restaurante Serra;640,00;Pix;TX2008
+2009;21/12/2026;Lanchonete do Porto;375,00;Boleto;
