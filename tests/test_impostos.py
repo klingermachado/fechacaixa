@@ -1,10 +1,11 @@
 # Copyright (c) 2026 Klinger Machado Henrique. Licença MIT.
 
+from datetime import date
 from decimal import Decimal
 
 import pytest
 
-from fechacaixa.impostos import analisar_produtos, calcular, classificar, resumir_impostos
+from fechacaixa.impostos import analisar_produtos, calcular, classificar, escolher_aliquotas, resumir_impostos
 from fechacaixa.leitura import ler_impostos
 
 
@@ -27,13 +28,13 @@ def test_cclasstrib_tem_prioridade():
 
 
 def test_calculo():
-    r = calcular(Decimal("100"), Decimal("60"))
+    r = calcular(Decimal("100"), Decimal("60"), Decimal("0.9"), Decimal("0.1"))
     assert (r["cbs"], r["ibs"]) == (Decimal("0.36"), Decimal("0.04"))
     assert calcular(Decimal("0.50"), Decimal(0), Decimal(1), Decimal(1))["cbs"] == Decimal("0.01")
 
 
 def test_produto_indefinido_nao_recebe_imposto():
-    p = analisar_produtos([{"produto": "Picanha", "ncm": "0201.30.00", "cclasstrib": "", "valor": Decimal(100)}])
+    p = analisar_produtos([{"produto": "Picanha", "ncm": "0201.30.00", "cclasstrib": "", "valor": Decimal(100)}], Decimal(1), Decimal(1))
     assert p[0]["cbs"] is None
 
 
@@ -43,3 +44,22 @@ def test_resumo():
     ).itens)
     assert r["tributos"] == {"cbs": {"debito": 9, "credito": Decimal("4.5"), "saldo": Decimal("4.5")}}
     assert (r["split_retido"], r["carga_percentual"]) == (10, Decimal("0.90"))
+
+
+@pytest.mark.parametrize("ano, cbs", [(2026, "0.9"), (2027, "10.4")])
+def test_aliquota_segue_o_ano_das_vendas(ano, cbs):
+    aliquotas, avisos = escolher_aliquotas([date(ano, 1, 2)], hoje=date(2027, 1, 3))
+    assert (aliquotas["cbs"], aliquotas["ibs"], avisos) == (Decimal(cbs), Decimal("0.1"), [])
+
+
+def test_ano_sem_aliquota_nao_inventa_valor():
+    aliquotas, avisos = escolher_aliquotas([date(2028, 1, 2)], hoje=date(2028, 1, 3))
+    assert aliquotas["cbs"] is None and len(avisos) == 2
+    produto = {"produto": "X", "ncm": "2202.10.00", "cclasstrib": "", "valor": Decimal(10)}
+    assert analisar_produtos([produto], aliquotas["cbs"], aliquotas["ibs"])[0]["cbs"] is None
+    assert escolher_aliquotas([date(2028, 1, 2)], Decimal(9), Decimal(1), date(2027, 1, 1))[1] == []
+
+
+def test_virada_do_ano_avisa():
+    aliquotas, avisos = escolher_aliquotas([date(2026, 12, 31), date(2027, 1, 1)], hoje=date(2027, 1, 2))
+    assert aliquotas["ano"] == 2027 and "anos diferentes" in avisos[0]

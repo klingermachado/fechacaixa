@@ -63,3 +63,84 @@ def test_arquivo_invalido(dados):
 def test_tipo_desconhecido_nao_vira_venda():
     leitura = ler_impostos("tipo;data;valor\ndevolução;20/12/2026;10,00\n".encode())
     assert not leitura.itens and len(leitura.rejeitadas) == 1
+
+
+def test_titulo_antes_do_cabecalho():
+    dados = "Extrato, conta 123\r\nPeríodo;dezembro\r\n\r\nData;Histórico;Valor\r\n20/12/2026;Ana;10,00\r\nxx;Bia;5,00\r\n"
+    leitura = ler_lancamentos(dados.encode("latin-1"), "pagamento")
+    assert (leitura.itens[0].nome, leitura.itens[0].valor) == ("Ana", 10)
+    assert leitura.rejeitadas[0].linha == 6
+
+
+OFX = """OFXHEADER:100
+<OFX><BANKTRANLIST>
+<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20261220120000[-3:BRT]<TRNAMT>1234.50<FITID>A1<MEMO>PIX JOSÉ &amp; FILHOS
+</STMTTRN>
+<STMTTRN>
+<DTPOSTED>20261221</DTPOSTED>
+<TRNAMT>-5,90</TRNAMT>
+<FITID>A2</FITID>
+<NAME>Tarifa</NAME>
+</STMTTRN>
+<STMTTRN><DTPOSTED>20261399<TRNAMT>1.00<FITID>A3</STMTTRN>
+</BANKTRANLIST></OFX>"""
+
+
+def test_ofx():
+    leitura = ler_lancamentos(OFX.encode("cp1252"), "pagamento")
+    assert [(x.id, x.dia.day, x.valor, x.nome) for x in leitura.itens] == [
+        ("A1", 20, Decimal("1234.50"), "PIX JOSÉ & FILHOS"), ("A2", 21, Decimal("-5.90"), "Tarifa"),
+    ]
+    assert len(leitura.rejeitadas) == 1
+
+
+def test_ofx_no_lugar_errado():
+    with pytest.raises(ArquivoInvalido, match="Pagamentos"):
+        ler_lancamentos(OFX.encode(), "venda")
+    with pytest.raises(ArquivoInvalido):
+        ler_lancamentos(b"<OFX></OFX>", "pagamento")
+
+
+def test_extrato_com_saldo_e_coluna_dc():
+    dados = b"data;historico;valor;D/C\n20/12/2026;Ana;100,00;C\n20/12/2026;Tarifa;5,00;D\n20/12/2026;SALDO DO DIA;900,00;C\n"
+    leitura = ler_lancamentos(dados, "pagamento")
+    assert [x.valor for x in leitura.itens] == [100, -5]
+    assert len(leitura.avisos) == 1
+
+
+def test_referencia_em_notacao_cientifica():
+    leitura = ler_lancamentos(b"id;data;valor;nsu\n1;20/12/2026;10,00;1,23E+11\n", "venda")
+    assert leitura.itens[0].referencia == "" and len(leitura.avisos) == 1
+
+
+@pytest.mark.parametrize("linhas", [
+    '1;20/12/2026;"Ana;10,00\n2;20/12/2026;Bia;10,00\n',
+    '1;20/12/2026;"Ana;10,00\n2;20/12/2026;"Bia;10,00\n',
+    "1;01/02/2026;Ana;10,00\n2;12/20/2026;Bia;10,00\n",
+])
+def test_arquivo_que_engana_e_recusado(linhas):
+    with pytest.raises(ArquivoInvalido):
+        ler_lancamentos(("id;data;cliente;valor\n" + linhas).encode(), "venda")
+
+
+def test_mil_ambiguo_em_arquivo_com_ponto_decimal():
+    leitura = ler_lancamentos(b"id;data;valor\n1;20/12/2026;10.50\n2;20/12/2026;10.000\n", "venda")
+    assert len(leitura.itens) == len(leitura.rejeitadas) == 1
+
+
+def test_ano_absurdo():
+    with pytest.raises(ValueError, match="ano"):
+        ler_data("20/12/0026")
+
+
+def test_ofx_junta_nome_e_memo_e_respeita_debito():
+    texto = b"<OFX><STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261220<TRNAMT>7.00<FITID>1<NAME>PIX ENVIADO<MEMO>ANA</STMTTRN></OFX>"
+    x = ler_lancamentos(texto, "pagamento").itens[0]
+    assert (x.nome, x.valor) == ("PIX ENVIADO ANA", -7)
+
+
+def test_credito_e_debito_em_colunas_separadas():
+    dados = "data;histórico;crédito;débito\n20/12/2026;Ana;100,00;\n20/12/2026;Tarifa;0,00;5,00\n20/12/2026;X;1,00;1,00\n20/12/2026;Y;;\n"
+    leitura = ler_lancamentos(dados.encode(), "pagamento")
+    assert [x.valor for x in leitura.itens] == [100, -5]
+    assert len(leitura.rejeitadas) == 2
