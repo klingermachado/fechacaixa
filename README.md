@@ -1,89 +1,96 @@
 # FechaCaixa
 
-**Find which sales were paid, which payments are unidentified, and why the cash register does not close. Locally, in one command.**
+Concilia as vendas do ERP com os recebimentos de Pix, cartão, boleto e banco. Mostra o que foi pago, o que está em aberto, o que veio com valor errado e o que entrou sem venda.
 
-FechaCaixa is an open source reconciliation auditor for Brazilian small and medium businesses. It matches ERP or spreadsheet sales against Pix, card, boleto and bank payment exports, including the tax amount separated by split payment.
+Roda no seu computador, sem conta e sem enviar dados para fora. Não usa nenhuma biblioteca além do Python.
 
-No account. No upload. No SaaS seat. Your financial data stays on your computer.
+*Local sales and payment reconciliation for Brazilian businesses. Documentation in Portuguese.*
 
-## The problem
+## Como usar
 
-Finance teams lose hours every day matching:
-
-- Pix paid from a spouse, partner or personal account
-- One payment covering several orders
-- Partial payments and small fee differences
-- Card settlements lower than the sale amount
-- Split payment, where CBS and IBS are separated before money reaches the seller
-- Payments with no order and orders with no payment
-
-FechaCaixa explains every suggested match. It never settles an accounting entry silently.
-
-## Quick start
+Precisa do Python 3.10 ou mais novo.
 
 ```bash
 git clone https://github.com/klingermachado/fechacaixa.git
 cd fechacaixa
+python FechaCaixa.py
+```
+
+O navegador abre em `http://127.0.0.1:8765`. Envie os arquivos CSV e clique em **Fechar o caixa**.
+
+Pela linha de comando:
+
+```bash
 python -m fechacaixa examples/vendas.csv examples/pagamentos.csv
 ```
 
-Output:
-
 ```text
-FechaCaixa: 3/4 sales matched
-Open sales: 1 | Unidentified payments: 1
-MATCH 1001 -> P1 score=120.0 diff=R$ 0.00 (same reference, amount matches after split tax, same day, similar payer name)
+Vendas          4  R$ 2.630,00
+Recebidos       4  R$ 1.782,60
+Conciliadas     2  R$ 1.250,00
+A revisar       1  R$ 480,00
+Divergentes     0  R$ 0,00
+Em aberto       1  R$ 900,00
+Sem venda       1  R$ 77,00
 ```
 
-Use `--json` for BI and automation.
+| Opção | Uso |
+|---|---|
+| `--impostos arquivo.csv` | Resume débito, crédito e saldo por tributo |
+| `--produtos arquivo.csv` | Classifica produtos por NCM e cClassTrib |
+| `--cbs 0,9` `--ibs 0,1` | Alíquotas usadas nos produtos. O padrão é o do ano de teste, 2026 |
+| `--json` | Saída para BI e integrações |
 
-## Input
+## Situações
 
-Sales CSV columns: `id`, `data`, `cliente`, `valor`, `forma`, `referencia`, `imposto split`.
+| Situação | Quando acontece |
+|---|---|
+| Conciliado | Mesma referência e valor certo; ou valor certo, nome parecido e até 3 dias de distância, sem outro candidato igual |
+| Revisar | Há um provável par, mas falta certeza: nome diferente, taxa descontada, data distante ou empate |
+| Divergente | A referência é a mesma, mas o valor pago não bate |
+| Em aberto | Venda sem pagamento |
+| Sem identificação | Pagamento sem venda |
 
-Payments CSV columns: `id`, `data`, `pagador`, `valor`, `forma`, `referencia`.
+Vendas e pagamentos com a mesma referência são somados, o que cobre pagamento parcelado e um pagamento para vários pedidos. O split payment é descontado uma única vez, mesmo quando aparece nos dois arquivos.
 
-Comma or semicolon. Brazilian money format supported.
+## Arquivos
 
-## Roadmap
+CSV separado por ponto e vírgula, vírgula ou tabulação, em UTF-8 ou Latin-1. Há modelos na pasta [`examples`](examples).
 
-- OFX and CNAB import
-- Excel import and HTML report
-- Combined and partial payment matching
-- Duplicate and fraud signals
-- ERP adapters for TOTVS Winthor, Bling, Tiny, Conta Azul and Omie
-- MCP server for audit automation with evidence
-- WhatsApp daily summary for the owner, generated locally
+| Arquivo | Obrigatórias | Opcionais |
+|---|---|---|
+| Vendas | `data`, `valor` | `id`, `cliente`, `forma`, `referencia`, `imposto split` |
+| Pagamentos | `data`, `valor` | `id`, `pagador`, `forma`, `referencia`, `imposto split` |
+| Impostos | `tipo` (venda ou compra), `data`, `valor bruto` | `cbs`, `ibs`, `imposto seletivo`, `pis`, `cofins`, `icms`, `iss`, `ipi`, `split retido` |
+| Produtos | `produto`, `ncm`, `valor` | `cclasstrib` |
 
-## Why open source
+Linhas com data ou valor inválido ficam fora do cálculo e são listadas com o número da linha. Um valor como `1,234` é recusado, porque pode ser 1,234 ou 1.234. Estornos e saídas, com valor negativo, aparecem à parte.
 
-Reconciliation is too important to lock inside another monthly SaaS. Run it locally, inspect the rules, adapt it to your ERP and keep your data.
+## Classificação de produtos
 
-MIT licensed. Built in Brazil, for the Pix era.
+A tabela segue os Anexos I, VII, VIII e XV da LC 214/2025 e foi conferida em 27/12/2026. Só o cClassTrib informado no arquivo, sem conflito com a NCM, recebe confiança alta. O que é deduzido pela NCM sai como "revisar", e quando a lei depende da descrição do produto, como em carnes e peixes, o imposto não é calculado.
 
----
+O resultado apoia a conferência e não substitui a contabilidade.
 
-## Português
+## Segurança
 
-FechaCaixa encontra quais vendas foram pagas, quais pagamentos estão sem identificação e por que o caixa não fecha. Roda local, em um comando, sem enviar dados financeiros para fora da empresa.
+- O servidor só aceita conexões do próprio computador e recusa pedidos vindos de outros sites.
+- Os arquivos enviados pela tela ficam em memória e não são gravados. O limite é de 10 MB por envio.
+- Os executáveis das releases não têm assinatura digital. Confira o hash em `SHA256SUMS.txt`.
 
-Feito para pequenas e médias empresas brasileiras que conciliam Pix, cartão, boleto, extrato bancário e ERP na mão. Considera imposto separado no split payment e explica o motivo de cada casamento sugerido.
+## Limitações
 
-## Tax view for the owner
+- Não lê OFX, CNAB nem Excel.
+- Pagamento parcial ou agrupado só é reconhecido quando há uma referência em comum.
 
-FechaCaixa also reads sales and purchases with taxes separated by name: CBS, IBS, Imposto Seletivo, PIS, COFINS, ICMS, ISS and IPI.
+## Desenvolvimento
 
 ```bash
-python -m fechacaixa examples/vendas.csv examples/pagamentos.csv --taxes examples/impostos.csv
+python -m pip install -e ".[dev]"
+python -m pytest
+ruff check .
 ```
 
-The owner sees gross sales, gross purchases, tax debit on sales, possible credit on purchases, net by tax, effective tax rate and split payment amount already retained. This prevents the classic mistake of paying again a tax that was already separated at payment.
+## Licença
 
-## Product tax regimes
-
-Tax is calculated by product regime, not by a single company rate. FechaCaixa classifies by NCM and cClassTrib, because the same shelf can contain zero rate, 60 percent reduction, full rate and Imposto Seletivo products.
-
-Starter rules cover Cesta Básica Nacional, hortícolas frutas e ovos, alimentos do Anexo VII such as iogurte e óleo de soja, higiene e limpeza do Anexo VIII and produtos in natura. The full official annex tables are a versioned data file in the roadmap, with source and effective date on every rule.
-
-
-Autor: Klinger Machado Henrique
+[MIT](LICENSE). Autor: Klinger Machado Henrique.
