@@ -1,16 +1,41 @@
-# FechaCaixa
+![FechaCaixa: cada venda no seu pagamento. O que não bate, aparece.](docs/imagens/capa.png)
 
-Concilia as vendas do ERP com os recebimentos de Pix, cartão, boleto e banco. Mostra o que foi pago, o que está em aberto, o que veio com valor errado e o que entrou sem venda.
+[![Testes](https://github.com/klingermachado/fechacaixa/actions/workflows/testes.yml/badge.svg)](https://github.com/klingermachado/fechacaixa/actions/workflows/testes.yml)
+[![Versão](https://img.shields.io/github/v/release/klingermachado/fechacaixa?label=vers%C3%A3o&color=176b3a)](https://github.com/klingermachado/fechacaixa/releases/latest)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-176b3a)](pyproject.toml)
+[![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-176b3a)](LICENSE)
 
-Roda no seu computador, sem conta e sem enviar dados para fora. Não usa nenhuma biblioteca além do Python.
+O FechaCaixa cruza as vendas do ERP com o que entrou por Pix, cartão, boleto e banco. Em segundos, mostra o que foi pago, o que falta receber, o que veio com valor errado e o que entrou sem venda.
 
-![Resultado do fechamento, com vendas conciliadas, a revisar e em aberto](docs/tela.png)
+Tudo roda no seu computador. Não tem cadastro, não envia dados e não grava os arquivos que você abre.
 
-## Como usar
+**[Baixar](#baixar)** · **[Primeiro fechamento](#primeiro-fechamento)** · **[Preparar os arquivos](#preparar-os-arquivos)** · **[Linha de comando](#linha-de-comando)** · **[Segurança](#segurança)**
 
-Baixe o programa na página de [releases](https://github.com/klingermachado/fechacaixa/releases/latest) e abra. Há versões para Windows, Linux e Mac com Apple Silicon (M1 ou mais novo). Em Mac com processador Intel, use o Python.
+## O resultado
 
-Com o Python 3.10 ou mais novo:
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/imagens/resultado-escuro.png">
+  <img alt="Tela de resultado: três vendas conciliadas, quatro a revisar, uma divergente e uma em aberto, cada uma com o motivo" src="docs/imagens/resultado-claro.png">
+</picture>
+</p>
+
+Cada linha traz o motivo da decisão. Neste exemplo, o programa encontrou um boleto pago com R$ 200 a menos, juntou três vendas de cartão em um depósito da maquininha e deixou para revisão um Pix de José Silva numa venda de João Silva. Os dados são fictícios e estão em [`examples/demonstracao`](examples/demonstracao).
+
+## Baixar
+
+| Sistema | Arquivo |
+|---|---|
+| Windows | [FechaCaixa-windows.exe](https://github.com/klingermachado/fechacaixa/releases/latest/download/FechaCaixa-windows.exe) |
+| Mac com Apple Silicon (M1 ou mais novo) | [FechaCaixa-macos](https://github.com/klingermachado/fechacaixa/releases/latest/download/FechaCaixa-macos) |
+| Linux | [FechaCaixa-linux](https://github.com/klingermachado/fechacaixa/releases/latest/download/FechaCaixa-linux) |
+
+Os executáveis não têm assinatura digital, então o sistema pode mostrar um aviso na primeira abertura. Compare o arquivo com o hash em [SHA256SUMS.txt](https://github.com/klingermachado/fechacaixa/releases/latest/download/SHA256SUMS.txt). No Mac e no Linux, libere a execução com `chmod +x`.
+
+<details>
+<summary>Usar com Python, inclusive em Mac com processador Intel</summary>
+
+Precisa do Python 3.10 ou mais novo e de nenhuma outra biblioteca.
 
 ```bash
 git clone https://github.com/klingermachado/fechacaixa.git
@@ -18,83 +43,128 @@ cd fechacaixa
 python FechaCaixa.py
 ```
 
-O navegador abre em `http://127.0.0.1:8765`. Envie os arquivos e clique em **Fechar o caixa**.
+</details>
 
-Pela linha de comando:
+## Primeiro fechamento
 
-```bash
-python -m fechacaixa examples/vendas.csv examples/pagamentos.csv
+1. Abra o FechaCaixa. O navegador mostra a tela em `http://127.0.0.1:8765`.
+2. Escolha o CSV de vendas e o CSV ou OFX de pagamentos.
+3. Clique em **Fechar o caixa** e comece pelas linhas divergentes e a revisar.
+
+Para testar antes com dados prontos, use os arquivos de [`examples/demonstracao`](examples/demonstracao).
+
+## Como ele decide
+
+```mermaid
+flowchart LR
+    V[Vendas] --> R{Mesma<br/>referência?}
+    P[Pagamentos] --> R
+    R -- sim --> B{Valor<br/>confere?}
+    B -- sim --> C([Conciliado])
+    B -- não --> D([Divergente])
+    R -- não --> N{Valor, nome e<br/>data conferem?}
+    N -- sim --> C
+    N -- em parte --> E([Revisar])
+    N -- não --> L{Fecha um lote<br/>de cartão?}
+    L -- sim --> E
+    L -- não --> A([Em aberto ou<br/>sem identificação])
 ```
 
-```text
-Vendas          4  R$ 2.630,00
-Recebidos       4  R$ 1.782,60
-Conciliadas     2  R$ 1.250,00
-A revisar       1  R$ 480,00
-Divergentes     0  R$ 0,00
-Em aberto       1  R$ 900,00
-Sem venda       1  R$ 77,00
-```
-
-| Opção | Uso |
+| Situação | O que significa |
 |---|---|
-| `--impostos arquivo.csv` | Resume débito, crédito e saldo por tributo |
-| `--produtos arquivo.csv` | Classifica produtos por NCM e cClassTrib |
-| `--cbs 10,4` `--ibs 0,1` | Alíquotas usadas nos produtos. O padrão segue o ano das vendas, com 2026 e 2027 cadastrados |
-| `--taxa-cartao 5` | Maior taxa de cartão aceita, em % |
-| `--saida arquivo.json` | Grava o resultado em UTF-8, para BI e integrações |
-| `--json` | Mostra o resultado em JSON no terminal |
+| **Conciliado** | A referência e o valor conferem. Sem referência, o valor precisa ser igual, o nome ou CPF/CNPJ o mesmo, com até 3 dias de distância e nenhum outro candidato igual. |
+| **Revisar** | Há um provável par, mas falta certeza: nome só parecido, taxa descontada, data distante, empate, lote de cartão ou possível estorno. |
+| **Divergente** | A referência é a mesma, mas foi pago a mais, a menos ou houve estorno. |
+| **Em aberto** | Venda sem pagamento. |
+| **Sem identificação** | Pagamento sem venda. |
 
-## Situações
+**Pagamento em partes.** Vendas e pagamentos com a mesma referência são somados. Isso cobre parcelas e um pagamento para vários pedidos.
 
-| Situação | Quando acontece |
-|---|---|
-| Conciliado | Mesma referência e valor certo; ou valor certo, mesmo nome e até 3 dias de distância, sem outro candidato igual; ou cartão com a mesma referência e só a taxa de diferença |
-| Revisar | Há um provável par, mas falta certeza: nome só parecido ou diferente, taxa descontada, data distante, empate, lote de cartão ou possível estorno |
-| Divergente | A referência é a mesma, mas o valor pago não bate, ou houve estorno |
-| Em aberto | Venda sem pagamento |
-| Sem identificação | Pagamento sem venda |
+**Cartão.** Com a mesma referência, a taxa de até 5% é aceita e mostrada. Sem referência, o programa compara o depósito com a soma das vendas de até 5 dias seguidos, para cobrir fim de semana e feriado. Esse lote é uma sugestão e vai sempre para revisão.
 
-Vendas e pagamentos com a mesma referência são somados, o que cobre pagamento parcelado e um pagamento para vários pedidos. O split payment é descontado uma única vez, mesmo quando aparece nos dois arquivos.
+**Split payment.** O imposto retido é descontado uma única vez, mesmo quando aparece nos dois arquivos.
 
-### Cartão
+## Preparar os arquivos
 
-A venda precisa ter a coluna `forma` preenchida com cartão, crédito ou débito. Quando o depósito é de uma maquininha conhecida, ou também está marcado como cartão, o programa compara o valor com a soma das vendas do mesmo dia, ou de até 5 dias seguidos para cobrir fim de semana e feriado, menos a taxa. O resultado é uma sugestão e vai sempre para revisão.
-
-## Arquivos
-
-CSV separado por ponto e vírgula, vírgula ou tabulação, em UTF-8 ou Latin-1. Linhas de título antes do cabeçalho são ignoradas. O extrato do banco também pode ser OFX. Há modelos na pasta [`examples`](examples).
-
-| Arquivo | Obrigatórias | Opcionais |
+| Arquivo | Colunas obrigatórias | Colunas opcionais |
 |---|---|---|
 | Vendas | `data`, `valor` | `id`, `cliente`, `cpf/cnpj`, `forma`, `referencia`, `imposto split` |
 | Pagamentos | `data`, `valor` (ou `credito` e `debito`) | `id`, `pagador`, `cpf/cnpj`, `forma`, `referencia`, `imposto split` |
 | Impostos | `tipo` (venda ou compra), `data`, `valor bruto` | `cbs`, `ibs`, `imposto seletivo`, `pis`, `cofins`, `icms`, `iss`, `ipi`, `split retido` |
 | Produtos | `produto`, `ncm`, `valor` | `cclasstrib` |
 
-Linhas com data ou valor inválido ficam fora do cálculo e são listadas com o número da linha. Um valor como `1,234` é recusado, porque pode ser 1,234 ou 1.234. No extrato, linhas de saldo são ignoradas com aviso, e a coluna `D/C` separa entrada de saída. Datas em mês/dia/ano são recusadas. Referência que a planilha transformou em `1,23E+11` não é usada. Estornos e saídas, com valor negativo, entram na conta quando têm a mesma referência da venda; os demais aparecem à parte.
+Três colunas opcionais fazem muita diferença:
 
-## Classificação de produtos
+- `referencia`, com TXID, NSU ou número do boleto, é o que mais aumenta o número de vendas conciliadas.
+- `forma`, preenchida com cartão, crédito ou débito, permite reconhecer os lotes da maquininha.
+- `cpf/cnpj` separa pessoas com o mesmo nome e reconhece empresas que pagam com a razão social.
 
-A tabela segue os Anexos I, VII, VIII e XV da LC 214/2025 e foi conferida em 27/12/2026. Só o cClassTrib informado no arquivo, sem conflito com a NCM, recebe confiança alta. O que é deduzido pela NCM sai como "revisar", e quando a lei depende da descrição do produto, como em carnes e peixes, o imposto não é calculado.
+<details>
+<summary>Formatos aceitos e o que é recusado</summary>
 
-A CBS de 2027 vem da Resolução do Senado 61/2026: 10,5% de referência, menos 0,1 ponto da transição. Para um ano sem alíquota cadastrada, o imposto não é calculado e o programa avisa. Ele também avisa quando a tabela passa de 180 dias sem conferência.
+O CSV pode usar ponto e vírgula, vírgula, tabulação ou barra vertical, em UTF-8 ou Latin-1. Linhas de título antes do cabeçalho são puladas. O extrato do banco também pode ser OFX.
 
-O resultado apoia a conferência e não substitui a contabilidade.
+- Linha com data ou valor inválido fica fora do cálculo e aparece com o número e o motivo.
+- Valor como `1,234` é recusado, porque pode ser 1,234 ou 1.234.
+- Data em mês/dia/ano é recusada. Use dia/mês/ano ou ano-mês-dia.
+- Linha de saldo do extrato é ignorada com aviso, e a coluna `D/C` separa entrada de saída.
+- Referência que a planilha transformou em `1,23E+11` não é usada.
+- Valor negativo com a mesma referência da venda entra na conta. Os demais aparecem à parte, como estorno ou saída.
+
+</details>
+
+## Impostos e reforma tributária
+
+Com o arquivo de impostos, o programa resume débito, crédito e saldo de cada tributo. Com o de produtos, classifica cada item por NCM e cClassTrib e calcula CBS e IBS.
+
+| Ano das vendas | CBS | IBS |
+|---|---|---|
+| 2026 | 0,9% | 0,1% |
+| 2027 | 10,4% | 0,1% |
+
+A tabela segue os Anexos I, VII, VIII e XV da LC 214/2025 e a Resolução do Senado 61/2026, conferidos em 27/12/2026. O programa avisa quando ela passa de 180 dias sem conferência.
+
+O que é deduzido só pela NCM sai como "revisar". Quando a lei depende da descrição do produto, como em carnes e peixes, ou quando não há alíquota cadastrada para o ano, o imposto não é calculado.
+
+> **Atenção:** o resultado apoia a conferência e não substitui a contabilidade.
+
+## Linha de comando
+
+```bash
+python -m fechacaixa examples/demonstracao/vendas.csv examples/demonstracao/pagamentos.csv
+```
+
+```text
+Vendas          9  R$ 5.535,00
+Recebidos       7  R$ 5.016,00
+Conciliadas     3  R$ 2.370,00
+A revisar       4  R$ 790,00
+Divergentes     1  R$ 2.000,00
+Em aberto       1  R$ 375,00
+Sem venda       1  R$ 77,00
+```
+
+| Opção | Uso |
+|---|---|
+| `--impostos arquivo.csv` | Resume os tributos |
+| `--produtos arquivo.csv` | Classifica os produtos |
+| `--taxa-cartao 5` | Maior taxa de cartão aceita, em % |
+| `--cbs 10,4` `--ibs 0,1` | Troca as alíquotas do ano |
+| `--saida arquivo.json` | Grava o resultado para BI e integrações |
+| `--json` | Mostra o resultado em JSON no terminal |
 
 ## Segurança
 
-- O CPF/CNPJ é usado só na comparação e não aparece no resultado. Aceita número mascarado pelo banco.
 - O servidor só aceita conexões do próprio computador e recusa pedidos vindos de outros sites.
-- Os arquivos enviados pela tela ficam em memória e não são gravados. O limite é de 10 MB por envio.
-- Os executáveis das releases não têm assinatura digital. Confira o hash em `SHA256SUMS.txt`.
+- Os arquivos enviados pela tela ficam na memória e não são gravados. O limite é de 10 MB por envio.
+- CPF e CNPJ servem só para comparar e não aparecem no resultado.
 
 ## Limitações
 
 - Não lê CNAB nem Excel.
-- Um lote de cartão só é reconhecido inteiro. Se a maquininha separa por bandeira, informe a bandeira na coluna `forma`, como `Cartão Visa`.
+- Um lote de cartão só é reconhecido inteiro. Se a maquininha paga por bandeira, informe-a na coluna `forma`, como `Cartão Visa`.
 - Sem CPF/CNPJ nem referência, duas pessoas com o mesmo nome, valor e data não podem ser distinguidas.
-- Pagamento parcial ou agrupado só é reconhecido quando há uma referência em comum.
+- Fora do cartão, pagamento em partes ou agrupado só é reconhecido com uma referência em comum.
 
 ## Desenvolvimento
 
@@ -104,6 +174,16 @@ python -m pytest
 ruff check .
 ```
 
-## Licença
+| Arquivo | Responsabilidade |
+|---|---|
+| [`leitura.py`](fechacaixa/leitura.py) | Lê e valida CSV e OFX |
+| [`conciliacao.py`](fechacaixa/conciliacao.py) | Cruza vendas e pagamentos |
+| [`impostos.py`](fechacaixa/impostos.py) | Classifica produtos e resume tributos |
+| [`fechamento.py`](fechacaixa/fechamento.py) | Reúne os resultados |
+| [`web.py`](fechacaixa/web.py) e [`cli.py`](fechacaixa/cli.py) | Tela e linha de comando |
 
-[MIT](LICENSE). Autor: Klinger Machado Henrique.
+Encontrou um erro? [Abra uma issue](https://github.com/klingermachado/fechacaixa/issues) com um exemplo fictício. Não envie dados reais de clientes.
+
+## Autor e licença
+
+Criado por [Klinger Machado Henrique](https://github.com/klingermachado). Distribuído sob a [licença MIT](LICENSE).
