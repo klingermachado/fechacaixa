@@ -1,7 +1,8 @@
-# FechaCaixa
-# Autor: Klinger Machado Henrique
-# Copyright (c) 2026 Klinger Machado Henrique
-# Licença MIT
+# Copyright (c) 2026 Klinger Machado Henrique. Licença MIT.
+
+import sys
 
 from .cli import main
-main()
+
+if __name__ == "__main__":
+    sys.exit(main())
